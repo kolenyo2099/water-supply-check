@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>San José Data Center Water</title>
+<style>
+:root{
+  color-scheme:light;
+  --surface-0:#f4f3ef; --surface-1:#fcfcfb; --border:#e2e1dc; --grid:#ecebe6;
+  --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#7a7974;
+  --series-1:#2a78d6; --series-2:#eb6834;
+}
+@media (prefers-color-scheme: dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme:dark;
+    --surface-0:#121211; --surface-1:#1a1a19; --border:#33332f; --grid:#2a2a27;
+    --text-primary:#f0efec; --text-secondary:#c3c2b7; --text-muted:#929189;
+    --series-1:#3987e5; --series-2:#d95926;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --surface-0:#121211; --surface-1:#1a1a19; --border:#33332f; --grid:#2a2a27;
+  --text-primary:#f0efec; --text-secondary:#c3c2b7; --text-muted:#929189;
+  --series-1:#3987e5; --series-2:#d95926;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface-0);color:var(--text-primary);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--text-secondary);margin:0 0 20px;max-width:70ch}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.tile{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.tile .v{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+.tile .l{color:var(--text-secondary);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--text-secondary);margin:0 0 12px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+.dia{width:10px;height:10px;transform:rotate(45deg);border:2px solid var(--text-secondary);display:inline-block}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--text-secondary);font-size:12px}
+svg .name{fill:var(--text-primary);font-size:13px}
+svg .val{fill:var(--text-primary);font-variant-numeric:tabular-nums}
+.tip{position:fixed;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.12);max-width:320px;display:none;z-index:9}
+.tip b{display:block;margin-bottom:2px}
+h2{font-size:18px;margin:32px 0 8px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--surface-1)}
+th,td{border-bottom:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--text-secondary);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+a{color:var(--series-1)}
+.note{color:var(--text-secondary);font-size:13px;max-width:75ch}
+code{font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>San José data centers: planned water use at full buildout</h1>
+<p class="sub">Operational water demand from each project's own application, Water Supply Assessment or EIR, in acre-feet per year (AFY). Only figures that sift's second-model check confirmed against the source document are shown. Projects on the city's list with no published figure are in the table below.</p>
+
+<div class="tiles" id="tiles"></div>
+
+<div class="card">
+  <div class="legend">
+    <span><i class="sw" style="background:var(--series-1)"></i>Recycled water</span>
+    <span><i class="sw" style="background:var(--series-2)"></i>Potable water</span>
+    <span><i class="dia"></i>Different figure in an earlier or other document</span>
+  </div>
+  <svg id="chart" role="img" aria-label="Horizontal stacked bar chart of planned water demand per project, in acre-feet per year"></svg>
+</div>
+
+<h2>Every figure and its source</h2>
+<div class="tablewrap"><table id="tbl"><thead><tr><th>Project</th><th>Recycled AFY</th><th>Potable AFY</th><th>Total AFY</th><th>Source (as checked)</th><th>Other figures</th></tr></thead><tbody></tbody></table></div>
+
+<h2>No published water figure</h2>
+<div class="tablewrap"><table id="none"><thead><tr><th>File</th><th>Site</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+
+<p class="note" style="margin-top:24px">Notes. 1 AFY ≈ 893 gallons per day. Figures are developer- or agency-stated estimates, not metered use. Every sift claim ID (<code>c:…</code>) can be traced with <code>python3 sift.py trace projects/sj-datacenter-water ID</code>. Chart built 2026-11-21 from the sift project <code>sj-datacenter-water</code>.</p>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+const E="https://efiling.energy.ca.gov/GetDocument.aspx?tn=", C="https://www.sanjoseca.gov/home/showpublisheddocument/";
+const rows=[
+ {f:"CP23-013",name:"350 W Trimble (NorthTown)",rec:996.5,pot:1.14,
+  src:"NorthTown SPPE application, App. K–O: Water Supply Assessment (CEC 25-SPPE-02, 2025)",url:E+"264510&DocumentContentId=101373",ids:["2dcc521c69b0f939","b1ca3009072a3dfb"],
+  other:[{v:151,t:"City Initial Study (2023) for a different project on the site, a 208,000 sq ft manufacturing and assembly building (c:252ebe2ce56fc99d): 134,818 gpd",id:"17e4983137324df9",url:C+"95951/638162044087030000"}]},
+ {f:"CP23-008",name:"2549 Orchard Pkwy (Microsoft SJ04)",rec:690.0,pot:1.35,
+  src:"SJ04 Final Approved Water Supply Assessment (CEC 22-SPPE-02, 2023)",url:E+"250295&DocumentContentId=85030",ids:["252838102183b3ff","c584f2acdacb2436"],other:[]},
+ {f:"CP23-016",name:"4160 Zanker Rd (Microsoft SJC02)",rec:423,pot:1,
+  src:"San Jose Data Center Final EIR, Part 1 (CEC 19-SPPE-04, 2022): “up to 1 AFY and 423 AFY”",url:E+"241977-1&DocumentContentId=75659",ids:["c03b3138ff7e8ead"],
+  other:[{v:535,t:"SPPE application supplement (2021)",id:"b2ba8b8fc0369ddd",url:E+"239409"},{v:29.1,t:"Original SPPE application (2019), adiabatic chillers",id:"540f426a462a783c",url:E+"230741&DocumentContentId=62354"}]},
+ {f:"HA21-006-01",name:"5853 Rue Ferrari (R&D)",rec:0,pot:29.55,
+  src:"5853 Rue Ferrari Focused Initial Study (city, 2025): 26,360 gpd, incl. 22,300 gpd evaporative chillers",url:C+"126882/638997648101200000",ids:["6119916abbbea142"],
+  other:[{v:9.84,t:"2022 IS/MND for the original warehouse",id:"c5783a73103d8cc5",url:C+"81294/637781087508200000"}]},
+ {f:"PD22-001",name:"1849 Fortune Dr et al. (STACK)",rec:1,pot:11,
+  src:"STACK Trade Zone Park Final EIR (CEC 21-SPPE-02, 2023), air-cooled",url:E+"249497&DocumentContentId=84104",ids:["3cbf9cb3bfde44be","7dccff636d877230"],
+  other:[{v:223,t:"San Jose Water WSA (2022): 199,250 gpd, 209 AFY net potable",id:"cd1e56e3b0681168",url:E+"247069&DocumentContentId=81436"}]},
+ {f:"SP26-016",name:"5977 Silver Creek Valley Rd (Prologis)",rec:0,pot:9.73,
+  src:"Silver Creek BGF revised SPPE application (CEC 26-SPPE-02, 2026): 8,700 gpd",url:E+"273666&DocumentContentId=121486",ids:["480823d81a8716e0"],other:[]},
+ {f:"SP26-026",name:"326 Charcot Ave",rec:5.24,pot:4.09,
+  src:"Charcot Avenue BGF SPPE main application (CEC 26-SPPE-03, 2026); recycled is irrigation",url:E+"273208&DocumentContentId=120973",ids:["eefde70de45d27cf","3f95d136d11e3ec7"],other:[]},
+ {f:"SP15-031",name:"127 Great Oaks Blvd (Equinix)",rec:0,pot:4,
+  src:"Great Oaks South BGF Final EIR (CEC 20-SPPE-01, 2021), air-cooled",url:E+"239063&DocumentContentId=72499",ids:["d87a82c2e2a2d6a7"],
+  other:[{v:1000,t:"SPPE application (2020), water-cooled design: ~1,000 AFY",id:"7d2d47ba4b5a49c2",url:E+"239063&DocumentContentId=72499"},{v:156.5,t:"City IS/MND (2017): 139,680 gpd",id:"f3ebba6500985383",url:C+"26217/636691074137830000"}]},
+];
+const none=[
+ ["SP25-029","300 Holger Way","Categorical exemption (infill, CEQA §15332), 2026; no EIR or WSA"],
+ ["PD26-007","5601 Great Oaks Pkwy","Environmental review under CEC; no docket found as of 2026-11-21"],
+ ["SP26-020","865 Embedded Way","Environmental review in progress; no document published"],
+ ["PD25-015","180 Park Ave","Environmental review in progress; no document published"],
+ ["PD25-011","323 Terraine St","Only a 2024 addendum for the residential option (SP21-045); none for the data center option"],
+ ["PD25-013","300 S 1st St","Environmental review in progress; no document published"],
+ ["H26-005","5087 Disk Dr (R&D, 250 MW)","Environmental review in progress; no document published"],
+ ["PDC26-016","150 S 1st St","Early consideration only; no project submitted"],
+];
+rows.forEach(r=>r.tot=+(r.rec+r.pot).toFixed(2));
+rows.sort((a,b)=>b.tot-a.tot);
+const fmt=v=>v>=100?Math.round(v).toLocaleString():(+v.toFixed(2)).toString();
+// tiles
+const sumR=rows.reduce((s,r)=>s+r.rec,0), sumP=rows.reduce((s,r)=>s+r.pot,0);
+document.getElementById("tiles").innerHTML=[
+ [fmt(sumR+sumP)+" AFY","all 8 projects with figures, latest documents"],
+ [Math.round((sumR+sumP)*892.74).toLocaleString()+" gpd","the same, in gallons per day"],
+ [Math.round(sumR/(sumR+sumP)*100)+"%","of it recycled water"],
+ [fmt(sumP)+" AFY","potable water"]].map(([v,l])=>`<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+// chart
+const svg=document.getElementById("chart"), tip=document.getElementById("tip");
+function draw(){
+  const W=svg.parentElement.clientWidth-40, narrow=W<560, rowH=narrow?52:34, top=8;
+  const labelW=narrow?0:270, left=labelW+4, right=56, plotW=Math.max(120,W-left-right);
+  const max=1000, x=v=>left+v/max*plotW, H=top+rows.length*rowH+28;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  let s="";
+  for(const t of [0,250,500,750,1000]){s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${H-24}" stroke="var(--grid)"/><text x="${x(t)}" y="${H-8}" text-anchor="middle">${t.toLocaleString()}</text>`;}
+  rows.forEach((r,i)=>{
+    const y0=top+i*rowH, by=narrow?y0+20:y0+8, bh=16;
+    s+=`<text class="name" x="${narrow?left:labelW}" y="${narrow?y0+14:by+12}" text-anchor="${narrow?"start":"end"}">${r.name}</text>`;
+    const segs=[["rec","var(--series-1)",0,r.rec],["pot","var(--series-2)",r.rec,r.pot]].filter(g=>g[3]>0);
+    segs.forEach((g,k)=>{
+      const x0=x(g[2])+(k?2:0), w=Math.max(2,x(g[2]+g[3])-x(g[2])-(k?2:0)), last=k===segs.length-1, rr=last?Math.min(4,w/2):0;
+      const p=last?`M${x0},${by} h${w-rr} a${rr},${rr} 0 0 1 ${rr},${rr} v${bh-2*rr} a${rr},${rr} 0 0 1 -${rr},${rr} h-${w-rr} z`:`M${x0},${by} h${w} v${bh} h-${w} z`;
+      s+=`<path d="${p}" fill="${g[1]}"/>`;
+    });
+    s+=`<text class="val" x="${x(r.tot)+6}" y="${by+12}">${fmt(r.tot)}</text>`;
+    r.other.forEach(o=>{const cx=x(Math.min(o.v,max)), cy=by+bh/2;
+      s+=`<rect x="${cx-5}" y="${cy-5}" width="10" height="10" transform="rotate(45 ${cx} ${cy})" fill="var(--surface-1)" stroke="var(--text-secondary)" stroke-width="2"/>`;});
+    s+=`<rect class="hit" data-i="${i}" x="0" y="${y0}" width="${W}" height="${rowH}" fill="transparent"/>`;
+  });
+  svg.innerHTML=s;
+  svg.querySelectorAll(".hit").forEach(h=>{
+    h.addEventListener("mousemove",e=>{const r=rows[+h.dataset.i];
+      tip.innerHTML=`<b>${r.name} · ${r.f}</b>Recycled ${fmt(r.rec)} AFY · Potable ${fmt(r.pot)} AFY<br>Total ${fmt(r.tot)} AFY<br><span style="color:var(--text-secondary)">${r.src}</span>`+
+        r.other.map(o=>`<br>◇ ${fmt(o.v)} AFY: ${o.t}`).join("");
+      tip.style.display="block"; tip.style.left=Math.min(e.clientX+14,innerWidth-330)+"px"; tip.style.top=(e.clientY+14)+"px";});
+    h.addEventListener("mouseleave",()=>tip.style.display="none");
+  });
+}
+draw(); addEventListener("resize",draw);
+// tables
+document.querySelector("#tbl tbody").innerHTML=rows.map(r=>`<tr><td><b>${r.f}</b><br>${r.name}</td><td class="n">${fmt(r.rec)}</td><td class="n">${fmt(r.pot)}</td><td class="n"><b>${fmt(r.tot)}</b></td><td><a href="${r.url}" target="_blank" rel="noopener">${r.src}</a><br><code>${r.ids.map(i=>"c:"+i).join(" ")}</code></td><td>${r.other.map(o=>`${fmt(o.v)} AFY: <a href="${o.url}" target="_blank" rel="noopener">${o.t}</a> <code>c:${o.id}</code>`).join("<br>")||"—"}</td></tr>`).join("");
+document.querySelector("#none tbody").innerHTML=none.map(n=>`<tr><td><b>${n[0]}</b></td><td>${n[1]}</td><td>${n[2]}</td></tr>`).join("");
+</script>
+</body>
+</html>
